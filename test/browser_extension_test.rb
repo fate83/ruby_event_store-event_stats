@@ -208,14 +208,21 @@ class BrowserExtensionTest < Minitest::Test
     assert_includes(web.get("/event_stats/Ordering%3A%3AOrderPlaced").body, "Events per day")
   end
 
-  def test_escapes_event_types
-    insert_events("<script>alert(1)</script>", Time.utc(2026, 3, 10, 10), 1)
+  def test_escapes_event_types_on_every_page_and_list
+    malicious = "<script>alert(1)</script>"
+    insert_events(malicious, Time.utc(2026, 3, 10, 10), 1)
     rollup!
+    escaped = "&lt;script&gt;alert(1)&lt;/script&gt;"
 
-    body = web(defined: -> { [] }).get("/event_stats").body
+    index = web(defined: -> { ["<img src=x onerror=alert(2)>"] }).get("/event_stats").body
+    show = web.get("/event_stats/#{ERB::Util.url_encode(malicious)}").body
 
-    refute_includes(body, "<script>alert(1)</script>")
-    assert_includes(body, "&lt;script&gt;alert(1)&lt;/script&gt;")
+    [index, show].each do |body|
+      refute_includes(body, malicious)
+      assert_includes(body, escaped)
+    end
+    refute_includes(index, "<img src=x")
+    assert_includes(index, "&lt;img src=x onerror=alert(2)&gt;") # defined but never published
   end
 
   def test_warns_when_the_rollup_lags_behind

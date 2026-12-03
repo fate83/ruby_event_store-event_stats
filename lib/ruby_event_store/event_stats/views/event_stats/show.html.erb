@@ -1,6 +1,6 @@
 <div class="res-stats">
-  <p><a class="res-stats-link" href="<%= urls.app_url_for("event_stats") %>">&larr; Event statistics</a></p>
-  <h1 class="res-stats-title res-stats-break"><%= event_type %></h1>
+  <p><a class="res-stats-link" href="<%= h(urls.app_url_for("event_stats")) %>">&larr; Event statistics</a></p>
+  <h1 class="res-stats-title res-stats-break"><%= h(event_type) %></h1>
 
   <% if total.nil? -%>
     <p class="res-stats-notice">No stored events of this type in the statistics rollup.</p>
@@ -8,33 +8,33 @@
     <section class="res-stats-tiles">
       <div class="res-stats-tile">
         <div class="res-stats-label">All time</div>
-        <div class="res-stats-value"><%= f.number(total.count) %></div>
+        <div class="res-stats-value"><%= h(f.number(total.count)) %></div>
       </div>
       <div class="res-stats-tile">
         <div class="res-stats-label">Last 30 days</div>
-        <div class="res-stats-value"><%= f.number(recent_count) %></div>
+        <div class="res-stats-value"><%= h(f.number(recent_count)) %></div>
         <% if recent_previous_count -%>
-          <div class="res-stats-muted"><span class="res-stats-change res-stats-<%= f.change_direction(recent_count, recent_previous_count) %>"><%= f.change(recent_count, recent_previous_count) %></span> vs the 30 days before</div>
+          <div class="res-stats-muted"><span class="res-stats-change res-stats-<%= h(f.change_direction(recent_count, recent_previous_count)) %>"><%= h(f.change(recent_count, recent_previous_count)) %></span> vs the 30 days before</div>
         <% else -%>
-          <div class="res-stats-muted">No comparison: the rollup starts on <%= f.day(coverage.first) %></div>
+          <div class="res-stats-muted">No comparison: the rollup starts on <%= h(f.day(coverage.first)) %></div>
         <% end -%>
       </div>
       <div class="res-stats-tile">
         <div class="res-stats-label">First seen</div>
-        <div class="res-stats-value res-stats-value-small"><%= f.day(total.first_seen) %></div>
+        <div class="res-stats-value res-stats-value-small"><%= h(f.day(total.first_seen)) %></div>
       </div>
       <div class="res-stats-tile">
         <div class="res-stats-label">Last seen</div>
-        <div class="res-stats-value res-stats-value-small"><%= f.day(total.last_seen) %></div>
+        <div class="res-stats-value res-stats-value-small"><%= h(f.day(total.last_seen)) %></div>
       </div>
     </section>
 
     <section class="res-stats-section">
-      <h2 class="res-stats-heading">Events per <%= chart[:granularity] %></h2>
+      <h2 class="res-stats-heading">Events per <%= h(chart[:granularity]) %></h2>
       <% if chart[:months] -%>
         <p class="res-stats-muted">Lighter bars are partial months. Changes compare complete months only.</p>
       <% end -%>
-      <%= raw(chart[:svg]) %>
+      <%= chart[:svg] %>
       <details class="res-stats-details" open>
         <summary>Show as table</summary>
         <table class="res-stats-table res-stats-compact">
@@ -46,9 +46,9 @@
                 <% before = index.zero? ? nil : months[index - 1] -%>
                 <% previous = (before.count if before && !before.partial && !month.partial) -%>
                 <tr>
-                  <td><%= month.name %></td>
-                  <td class="res-stats-num"><%= f.number(month.count) %></td>
-                  <td class="res-stats-num"><span class="res-stats-change res-stats-<%= f.change_direction(month.count, previous) %>"><%= f.change(month.count, previous) %></span></td>
+                  <td><%= h(month.name) %></td>
+                  <td class="res-stats-num"><%= h(f.number(month.count)) %></td>
+                  <td class="res-stats-num"><span class="res-stats-change res-stats-<%= h(f.change_direction(month.count, previous)) %>"><%= h(f.change(month.count, previous)) %></span></td>
                 </tr>
               <% end -%>
             </tbody>
@@ -56,7 +56,7 @@
             <thead><tr><th>Day</th><th class="res-stats-num">Events</th></tr></thead>
             <tbody>
               <% chart[:table].reverse_each do |name, count| -%>
-                <tr><td><%= name %></td><td class="res-stats-num"><%= f.number(count) %></td></tr>
+                <tr><td><%= h(name) %></td><td class="res-stats-num"><%= h(f.number(count)) %></td></tr>
               <% end -%>
             </tbody>
           <% end -%>

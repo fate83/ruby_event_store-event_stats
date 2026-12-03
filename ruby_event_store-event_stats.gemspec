@@ -14,14 +14,23 @@ Gem::Specification.new do |spec|
     ruby_event_store-browser: most used events, trends over time, events that
     are defined but never published, and event types without a class.
   DESC
+  spec.homepage = "https://github.com/fate83/ruby_event_store-event_stats"
   spec.files = Dir["lib/**/*", "README.md", "CHANGELOG.md", "LICENSE"]
   spec.require_paths = %w[lib]
   spec.extra_rdoc_files = %w[README.md]
-  spec.metadata = { "rubygems_mfa_required" => "true" }
+  spec.metadata = {
+    "source_code_uri" => spec.homepage,
+    "changelog_uri" => "#{spec.homepage}/blob/main/CHANGELOG.md",
+    "bug_tracker_uri" => "#{spec.homepage}/issues",
+    "rubygems_mfa_required" => "true",
+  }
 
   spec.required_ruby_version = ">= 3.2"
 
-  spec.add_dependency "activerecord", ">= 7.0"
+  # Rails 7.2 is the oldest Rails version still maintained. CI tests the
+  # lowest and highest supported versions.
+  spec.add_dependency "activerecord", ">= 7.2", "< 9"
+  # 3.1 introduced the browser extension API this gem plugs into.
   spec.add_dependency "ruby_event_store", ">= 3.1", "< 4.0"
   spec.add_dependency "ruby_event_store-browser", ">= 3.1", "< 4.0"
 end

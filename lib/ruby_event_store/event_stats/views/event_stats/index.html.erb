@@ -4,14 +4,14 @@
       <h1 class="res-stats-title">Event statistics</h1>
       <% unless empty -%>
         <p class="res-stats-muted">
-          Complete UTC days <%= f.day(from) %> to <%= f.day(to_inclusive) %>, from the daily rollup
-          (covers <%= f.day(coverage.first) %> to <%= f.day(coverage.last) %>).
+          Complete UTC days <%= h(f.day(from)) %> to <%= h(f.day(to_inclusive)) %>, from the daily rollup
+          (covers <%= h(f.day(coverage.first)) %> to <%= h(f.day(coverage.last)) %>).
         </p>
       <% end -%>
     </div>
     <nav class="res-stats-periods" aria-label="Period">
       <% periods.each do |key| -%>
-        <a href="<%= urls.app_url_for("event_stats", query: [["period", key]]) %>"<% if key == period %> aria-current="page"<% end %>><%= key == "all" ? "All time" : "#{key} days" %></a>
+        <a href="<%= h(urls.app_url_for("event_stats", query: [["period", key]])) %>"<% if key == period %> aria-current="page"<% end %>><%= h(key == "all" ? "All time" : "#{key} days") %></a>
       <% end -%>
     </nav>
   </header>
@@ -25,45 +25,45 @@ bin/rails event_stats:refresh    # nightly or hourly, recomputes the last 2 days
     </section>
   <% else -%>
     <% if shortened -%>
-      <p class="res-stats-notice">The rollup starts on <%= f.day(coverage.first) %>, so this period covers only <%= f.number(days_in_period) %> days<% unless compare %> and has nothing to compare with<% end %>. Run <code>bin/rails event_stats:backfill BACKFILL_PERIOD=<%= backfill_period %></code> if older events exist: <%= backfill_period.to_i %> days cover this period and the one before it.</p>
+      <p class="res-stats-notice">The rollup starts on <%= h(f.day(coverage.first)) %>, so this period covers only <%= h(f.number(days_in_period)) %> days<% unless compare %> and has nothing to compare with<% end %>. Run <code>bin/rails event_stats:backfill BACKFILL_PERIOD=<%= h(backfill_period) %></code> if older events exist: <%= h(backfill_period.to_i) %> days cover this period and the one before it.</p>
     <% end -%>
     <% if lagging -%>
-      <p class="res-stats-notice">The rollup ends on <%= f.day(coverage.last) %>, before the last complete day (<%= f.day(last_day) %>). Recent numbers may be missing: is the refresh job running?</p>
+      <p class="res-stats-notice">The rollup ends on <%= h(f.day(coverage.last)) %>, before the last complete day (<%= h(f.day(last_day)) %>). Recent numbers may be missing: is the refresh job running?</p>
     <% end -%>
 
     <section class="res-stats-tiles">
       <div class="res-stats-tile">
         <div class="res-stats-label">Events</div>
-        <div class="res-stats-value"><%= f.number(total) %></div>
+        <div class="res-stats-value"><%= h(f.number(total)) %></div>
         <% if compare -%>
-          <div class="res-stats-muted"><span class="res-stats-change res-stats-<%= f.change_direction(total, previous_total) %>"><%= f.change(total, previous_total) %></span> vs previous <%= days_in_period %> days</div>
+          <div class="res-stats-muted"><span class="res-stats-change res-stats-<%= h(f.change_direction(total, previous_total)) %>"><%= h(f.change(total, previous_total)) %></span> vs previous <%= h(days_in_period) %> days</div>
         <% end -%>
       </div>
       <div class="res-stats-tile">
         <div class="res-stats-label">Event types used</div>
         <% used_types = rows.select { |r| r.count.positive? }.map(&:event_type) -%>
-        <div class="res-stats-value"><%= f.number(used_types.size) %></div>
+        <div class="res-stats-value"><%= h(f.number(used_types.size)) %></div>
         <% if defined -%>
-          <div class="res-stats-muted"><%= f.number((used_types & defined[:list]).size) %> of <%= f.number(defined[:count]) %> defined types</div>
+          <div class="res-stats-muted"><%= h(f.number((used_types & defined[:list]).size)) %> of <%= h(f.number(defined[:count])) %> defined types</div>
         <% end -%>
       </div>
       <div class="res-stats-tile">
         <div class="res-stats-label">Events per day</div>
-        <div class="res-stats-value"><%= f.number((total.to_f / days_in_period).round) %></div>
-        <div class="res-stats-muted">average over <%= f.number(days_in_period) %> days</div>
+        <div class="res-stats-value"><%= h(f.number((total.to_f / days_in_period).round)) %></div>
+        <div class="res-stats-muted">average over <%= h(f.number(days_in_period)) %> days</div>
       </div>
     </section>
 
     <section class="res-stats-section">
-      <h2 class="res-stats-heading">All events per <%= chart[:granularity] %></h2>
-      <%= raw(chart[:svg]) %>
+      <h2 class="res-stats-heading">All events per <%= h(chart[:granularity]) %></h2>
+      <%= chart[:svg] %>
       <details class="res-stats-details">
         <summary>Show as table</summary>
         <table class="res-stats-table res-stats-compact">
-          <thead><tr><th><%= chart[:granularity].capitalize %></th><th class="res-stats-num">Events</th></tr></thead>
+          <thead><tr><th><%= h(chart[:granularity].capitalize) %></th><th class="res-stats-num">Events</th></tr></thead>
           <tbody>
             <% chart[:table].each do |name, count| -%>
-              <tr><td><%= name %></td><td class="res-stats-num"><%= f.number(count) %></td></tr>
+              <tr><td><%= h(name) %></td><td class="res-stats-num"><%= h(f.number(count)) %></td></tr>
             <% end -%>
           </tbody>
         </table>
@@ -82,7 +82,7 @@ bin/rails event_stats:refresh    # nightly or hourly, recomputes the last 2 days
                 <th>Event type</th>
                 <th class="res-stats-num">Events</th>
                 <th>Share</th>
-                <% if compare -%><th class="res-stats-num">vs previous <%= days_in_period %> days</th><% end -%>
+                <% if compare -%><th class="res-stats-num">vs previous <%= h(days_in_period) %> days</th><% end -%>
                 <th class="res-stats-num">Last seen</th>
               </tr>
             </thead>
@@ -90,18 +90,18 @@ bin/rails event_stats:refresh    # nightly or hourly, recomputes the last 2 days
               <% max_count = rows.map(&:count).max.to_f -%>
               <% rows.each do |row| -%>
                 <tr>
-                  <td><a class="res-stats-link" href="<%= urls.app_url_for("event_stats", row.event_type) %>"><%= row.event_type %></a></td>
-                  <td class="res-stats-num"><%= f.number(row.count) %></td>
+                  <td><a class="res-stats-link" href="<%= h(urls.app_url_for("event_stats", row.event_type)) %>"><%= h(row.event_type) %></a></td>
+                  <td class="res-stats-num"><%= h(f.number(row.count)) %></td>
                   <td>
                     <span class="res-stats-share">
-                      <span class="res-stats-share-track"><span class="res-stats-share-bar" style="width: <%= max_count.zero? ? 0 : (row.count / max_count * 100).round(1) %>%"></span></span>
-                      <span class="res-stats-share-text"><%= f.share(row.count, total) %></span>
+                      <span class="res-stats-share-track"><span class="res-stats-share-bar" style="width: <%= h(max_count.zero? ? 0 : (row.count / max_count * 100).round(1)) %>%"></span></span>
+                      <span class="res-stats-share-text"><%= h(f.share(row.count, total)) %></span>
                     </span>
                   </td>
                   <% if compare -%>
-                    <td class="res-stats-num"><span class="res-stats-change res-stats-<%= f.change_direction(row.count, row.previous_count) %>" title="<%= f.number(row.previous_count) %> before"><%= f.change(row.count, row.previous_count) %></span></td>
+                    <td class="res-stats-num"><span class="res-stats-change res-stats-<%= h(f.change_direction(row.count, row.previous_count)) %>" title="<%= h(f.number(row.previous_count)) %> before"><%= h(f.change(row.count, row.previous_count)) %></span></td>
                   <% end -%>
-                  <td class="res-stats-num"><%= f.day(last_seen[row.event_type]) %></td>
+                  <td class="res-stats-num"><%= h(f.day(last_seen[row.event_type])) %></td>
                 </tr>
               <% end -%>
             </tbody>
@@ -113,20 +113,20 @@ bin/rails event_stats:refresh    # nightly or hourly, recomputes the last 2 days
     <% if defined -%>
       <section class="res-stats-section res-stats-columns">
         <div>
-          <h2 class="res-stats-heading">Defined but never published (<%= defined[:never_published].size %>)</h2>
+          <h2 class="res-stats-heading">Defined but never published (<%= h(defined[:never_published].size) %>)</h2>
           <p class="res-stats-muted">Event classes in your code with no stored event at all. Candidates for removal, or a missing publish.</p>
           <ul class="res-stats-list">
             <% defined[:never_published].each do |type| -%>
-              <li><%= type %></li>
+              <li><%= h(type) %></li>
             <% end -%>
           </ul>
         </div>
         <div>
-          <h2 class="res-stats-heading">Stored but no longer defined (<%= defined[:without_class].size %>)</h2>
+          <h2 class="res-stats-heading">Stored but no longer defined (<%= h(defined[:without_class].size) %>)</h2>
           <p class="res-stats-muted">Stored event types without a class. Reading or replaying them fails unless you upcast or keep the class.</p>
           <ul class="res-stats-list">
             <% defined[:without_class].each do |total_row| -%>
-              <li><a class="res-stats-link" href="<%= urls.app_url_for("event_stats", total_row.event_type) %>"><%= total_row.event_type %></a> <span class="res-stats-muted"><%= f.number(total_row.count) %> events, last <%= f.day(total_row.last_seen) %></span></li>
+              <li><a class="res-stats-link" href="<%= h(urls.app_url_for("event_stats", total_row.event_type)) %>"><%= h(total_row.event_type) %></a> <span class="res-stats-muted"><%= h(f.number(total_row.count)) %> events, last <%= h(f.day(total_row.last_seen)) %></span></li>
             <% end -%>
           </ul>
         </div>

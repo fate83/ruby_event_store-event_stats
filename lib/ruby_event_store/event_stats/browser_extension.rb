@@ -126,12 +126,20 @@ module RubyEventStore
               count = daily.fetch(day, 0)
               BarChart::Bar.new(label: day.strftime("%b %-d"), value: count, tooltip: "#{name.(day)}: #{Format.number(count)} events", partial: day > last_complete_day)
             end
-          { granularity: "day", svg: BarChart.new(bars, title: "#{title} per day").to_svg, table: (from...to).map { |day| [name.(day), daily.fetch(day, 0)] } }
+          { granularity: "day", svg: trusted_html(BarChart.new(bars, title: "#{title} per day").to_svg), table: (from...to).map { |day| [name.(day), daily.fetch(day, 0)] } }
         else
           months = monthly(daily, from, to)
-          svg = BarChart.new(months.map { |month| month_bar(month) }, title: "#{title} per month").to_svg
+          svg = trusted_html(BarChart.new(months.map { |month| month_bar(month) }, title: "#{title} per month").to_svg)
           { granularity: "month", svg: svg, table: months.map { |month| [month.name, month.count] }, months: months }
         end
+      end
+
+      # Templates escape every value with h(). RES >= 3.3 also escapes <%= %>
+      # output itself, unless the value is a Renderer::Html; older versions
+      # output strings as they are. The chart SVG is built and escaped by
+      # BarChart, so it is marked safe where that is needed.
+      def trusted_html(html)
+        defined?(RubyEventStore::Browser::Renderer::Html) ? RubyEventStore::Browser::Renderer::Html.new(html) : html
       end
 
       Month = Data.define(:month, :count, :partial) do

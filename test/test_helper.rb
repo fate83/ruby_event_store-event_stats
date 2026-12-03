@@ -8,7 +8,11 @@ require "minitest/autorun"
 require "ruby_event_store/active_record"
 require "ruby_event_store/event_stats"
 
-ActiveRecord::Base.establish_connection(adapter: "sqlite3", database: ":memory:")
+# In-memory SQLite by default. Set DATABASE_URL to run against PostgreSQL or
+# MySQL, e.g. postgres://postgres:postgres@localhost/event_stats_test or
+# mysql2://root:root@127.0.0.1/event_stats_test
+# Leave it unset for SQLite: ActiveRecord rejects an empty DATABASE_URL.
+ActiveRecord::Base.establish_connection(ENV.fetch("DATABASE_URL", "sqlite3::memory:"))
 ActiveRecord::Migration.verbose = false
 
 ActiveRecord::Schema.define do
@@ -26,6 +30,7 @@ end
 # Create the rollup table from the generator's own migration template.
 template = File.expand_path("../lib/generators/ruby_event_store/templates/create_event_type_daily_stats.rb.erb", __dir__)
 eval(ERB.new(File.read(template)).result_with_hash(migration_version: "[#{ActiveRecord::Migration.current_version}]")) # rubocop:disable Security/Eval
+ActiveRecord::Base.connection.drop_table(:event_store_event_type_daily_stats, if_exists: true)
 CreateEventStoreEventTypeDailyStats.new.migrate(:up)
 
 module EventStatsTestHelpers
