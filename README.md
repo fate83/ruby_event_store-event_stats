@@ -1,0 +1,145 @@
+# ruby_event_store-event_stats
+
+Event usage statistics for [RailsEventStore](https://railseventstore.org), shown as a page in the RES browser:
+
+- which event types are used, how often and with what share
+- how usage changes over time (per day or month, compared with the previous period)
+- event classes that are **defined but never published**
+- stored event types that **no longer have a class** (they break reads and replays)
+
+It is built to be safe on large event stores (millions of events). Nothing is counted when a page loads. A job
+condenses `event_store_events` into a small daily rollup table, `(day, event_type, event_count)`, in chunks, and
+every page reads only that table. The job reads just `event_type` and `created_at`, never `data` or `metadata`,
+and never touches `event_store_events_in_streams`.
+
+## Requirements
+
+- Ruby >= 3.2, ActiveRecord >= 7.0
+- `ruby_event_store` and `ruby_event_store-browser` >= 3.1 (the browser extension API is marked experimental
+  upstream, so pin your RES version and check this gem after RES upgrades)
+- The ActiveRecord event repository (PostgreSQL, MySQL or SQLite)
+
+## Installation
+
+```ruby
+# Gemfile
+gem "ruby_event_store-event_stats"
+```
+
+```sh
+bin/rails generate ruby_event_store:event_stats   # creates the rollup table migration
+bin/rails db:migrate
+bin/rails event_stats:backfill                    # once: rolls up all history in chunks of 7 days
+```
+
+Optional: `--covering-index` also adds an index on `event_store_events (created_at, event_type)`. It lets
+PostgreSQL count from the index alone (an index-only scan) instead of reading table rows. The migration
+creates it `CONCURRENTLY` on PostgreSQL. On a large table, still run it at a quiet time.
+
+### Keep the rollup current
+
+Recompute the last 2 days on a schedule. Each run replaces whole days, so it never double counts, and the
+2-day window also picks up events whose transactions committed late.
+
+```ruby
+class RefreshEventStatsJob < ApplicationJob
+  def perform
+    RubyEventStore::EventStats::Rollup.new(statement_timeout: 60_000).refresh(days: 2)
+  end
+end
+```
+
+Run it nightly or hourly (solid_queue recurring tasks, sidekiq-cron, cron with `bin/rails event_stats:refresh`).
+
+### Mount the browser with the extension
+
+The `RailsEventStore::Browser` engine does not accept extensions, so mount the Rack app yourself:
+
+```ruby
+# config/routes.rb
+require "ruby_event_store/event_stats/browser_extension"
+
+Rails.application.routes.draw do
+  authenticate :user, ->(user) { user.admin? } do
+    mount RubyEventStore::Browser::App.for(
+      event_store_locator: -> { Rails.configuration.event_store },
+      views_root: Rails.root.join("app/views/ruby_event_store_browser"),
+      extensions: [
+        RubyEventStore::EventStats::BrowserExtension.new(
+          defined_event_types: -> { RubyEventStore::EventStats::EventTypes.from_rails_app },
+        ),
+      ],
+    ) => "/res"
+  end
+end
+```
+
+This adds:
+
+- **Event stats** in the browser's top navigation: `/res/event_stats?period=30|90|365|all`
+- a page per event type, `/res/event_stats/:event_type`, with monthly history, first and last seen
+- a **Usage statistics** button on every event page
+
+`defined_event_types` is optional. Without it, the "defined but never published" and "no longer defined"
+sections are hidden. `EventTypes.from_rails_app` eager-loads your app (in development) and lists every named
+subclass of `RubyEventStore::Event`. If you map event types differently from class names, pass your own
+callable that returns the type strings.
+
+## What the numbers mean
+
+- Days are **UTC** calendar days.
+- Periods end at the **last complete day** (yesterday, UTC). Today is still in progress, so it isn't counted.
+- "vs previous N days" compares with the N days right before the period. *new* means nothing in the previous
+  period; *gone* means nothing in this one.
+- On monthly charts, lighter bars are **partial months**: the current month, or a month the rollup only partly
+  covers. They are never used for month-over-month changes.
+- If the rollup ends before yesterday, the page warns that the refresh job may not be running.
+
+## Configuration
+
+```ruby
+tables = RubyEventStore::EventStats::Tables.new(
+  connection_class: ActiveRecord::Base,                   # whose connection pool to use
+  events_table: "event_store_events",
+  stats_table: "event_store_event_type_daily_stats",
+)
+
+RubyEventStore::EventStats::Rollup.new(tables: tables, statement_timeout: 60_000) # ms, PostgreSQL only
+RubyEventStore::EventStats::BrowserExtension.new(query: RubyEventStore::EventStats::Query.new(tables: tables))
+```
+
+**Read replica:** give `Query` a `Tables` whose `connection_class` is an abstract model connected to the replica
+(`connects_to database: { reading: :replica }`). The `Rollup` writes, so it must use the primary.
+
+### Rake tasks
+
+| Task | Environment |
+|---|---|
+| `event_stats:backfill` | `CHUNK_DAYS` (default 7), `STATEMENT_TIMEOUT` (ms) |
+| `event_stats:refresh` | `DAYS` (default 2), `STATEMENT_TIMEOUT` (ms) |
+
+### Ruby API
+
+```ruby
+rollup = RubyEventStore::EventStats::Rollup.new
+rollup.backfill(chunk_days: 7) { |from, to| puts "#{from}...#{to}" }
+rollup.refresh(days: 2)
+rollup.call(from: Date.new(2026, 1, 1), to: Date.new(2026, 2, 1)) # recompute any range [from, to)
+
+query = RubyEventStore::EventStats::Query.new
+query.coverage                                                      # => [first_day, last_day]
+query.counts_by_type(from: Date.today - 30, to: Date.today)        # current vs previous period per type
+query.totals_by_type                                                # all-time count, first and last seen
+query.daily_counts(from: Date.today - 30, to: Date.today, event_type: "Ordering::OrderPlaced")
+```
+
+## Development
+
+```sh
+bundle install
+bundle exec rake test
+gem build ruby_event_store-event_stats.gemspec
+```
+
+Tests run on in-memory SQLite. The rollup SQL uses only `DATE()`, `GROUP BY` and `INSERT ... SELECT`, so it is
+portable, but run it against your own PostgreSQL or MySQL before relying on it in production.

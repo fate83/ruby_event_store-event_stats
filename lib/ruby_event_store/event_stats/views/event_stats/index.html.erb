@@ -1,0 +1,133 @@
+<div class="res-stats">
+  <header class="res-stats-header">
+    <div>
+      <h1 class="res-stats-title">Event statistics</h1>
+      <% unless empty -%>
+        <p class="res-stats-muted">
+          Complete UTC days <%= f.day(from) %> to <%= f.day(to_inclusive) %>, from the daily rollup
+          (covers <%= f.day(coverage.first) %> to <%= f.day(coverage.last) %>).
+        </p>
+      <% end -%>
+    </div>
+    <nav class="res-stats-periods" aria-label="Period">
+      <% periods.each do |key| -%>
+        <a href="<%= urls.app_url_for("event_stats", query: [["period", key]]) %>"<% if key == period %> aria-current="page"<% end %>><%= key == "all" ? "All time" : "#{key} days" %></a>
+      <% end -%>
+    </nav>
+  </header>
+
+  <% if empty -%>
+    <section class="res-stats-notice">
+      <h2>The statistics rollup is empty</h2>
+      <p>Statistics are read from a small daily rollup table, never from the raw events. Fill it once, then keep it current:</p>
+      <pre>bin/rails event_stats:backfill   # once, in chunks of 7 days
+bin/rails event_stats:refresh    # nightly or hourly, recomputes the last 2 days</pre>
+    </section>
+  <% else -%>
+    <% if lagging -%>
+      <p class="res-stats-notice">The rollup ends on <%= f.day(coverage.last) %>, before the last complete day (<%= f.day(last_day) %>). Recent numbers may be missing: is the refresh job running?</p>
+    <% end -%>
+
+    <section class="res-stats-tiles">
+      <div class="res-stats-tile">
+        <div class="res-stats-label">Events</div>
+        <div class="res-stats-value"><%= f.number(total) %></div>
+        <% if compare -%>
+          <div class="res-stats-muted"><span class="res-stats-change res-stats-<%= f.change_direction(total, previous_total) %>"><%= f.change(total, previous_total) %></span> vs previous <%= days_in_period %> days</div>
+        <% end -%>
+      </div>
+      <div class="res-stats-tile">
+        <div class="res-stats-label">Event types used</div>
+        <% used_types = rows.select { |r| r.count.positive? }.map(&:event_type) -%>
+        <div class="res-stats-value"><%= f.number(used_types.size) %></div>
+        <% if defined -%>
+          <div class="res-stats-muted"><%= f.number((used_types & defined[:list]).size) %> of <%= f.number(defined[:count]) %> defined types</div>
+        <% end -%>
+      </div>
+      <div class="res-stats-tile">
+        <div class="res-stats-label">Events per day</div>
+        <div class="res-stats-value"><%= f.number((total.to_f / days_in_period).round) %></div>
+        <div class="res-stats-muted">average over <%= f.number(days_in_period) %> days</div>
+      </div>
+    </section>
+
+    <section class="res-stats-section">
+      <h2 class="res-stats-heading">All events per <%= chart[:granularity] %></h2>
+      <%= raw(chart[:svg]) %>
+      <details class="res-stats-details">
+        <summary>Show as table</summary>
+        <table class="res-stats-table res-stats-compact">
+          <thead><tr><th><%= chart[:granularity].capitalize %></th><th class="res-stats-num">Events</th></tr></thead>
+          <tbody>
+            <% chart[:table].each do |name, count| -%>
+              <tr><td><%= name %></td><td class="res-stats-num"><%= f.number(count) %></td></tr>
+            <% end -%>
+          </tbody>
+        </table>
+      </details>
+    </section>
+
+    <section class="res-stats-section">
+      <h2 class="res-stats-heading">Event types</h2>
+      <% if rows.empty? -%>
+        <p class="res-stats-muted">No events in this period.</p>
+      <% else -%>
+        <div class="res-stats-scroll">
+          <table class="res-stats-table">
+            <thead>
+              <tr>
+                <th>Event type</th>
+                <th class="res-stats-num">Events</th>
+                <th>Share</th>
+                <% if compare -%><th class="res-stats-num">vs previous <%= days_in_period %> days</th><% end -%>
+                <th class="res-stats-num">Last seen</th>
+              </tr>
+            </thead>
+            <tbody>
+              <% max_count = rows.map(&:count).max.to_f -%>
+              <% rows.each do |row| -%>
+                <tr>
+                  <td><a class="res-stats-link" href="<%= urls.app_url_for("event_stats", row.event_type) %>"><%= row.event_type %></a></td>
+                  <td class="res-stats-num"><%= f.number(row.count) %></td>
+                  <td>
+                    <span class="res-stats-share">
+                      <span class="res-stats-share-track"><span class="res-stats-share-bar" style="width: <%= max_count.zero? ? 0 : (row.count / max_count * 100).round(1) %>%"></span></span>
+                      <span class="res-stats-share-text"><%= f.share(row.count, total) %></span>
+                    </span>
+                  </td>
+                  <% if compare -%>
+                    <td class="res-stats-num"><span class="res-stats-change res-stats-<%= f.change_direction(row.count, row.previous_count) %>" title="<%= f.number(row.previous_count) %> before"><%= f.change(row.count, row.previous_count) %></span></td>
+                  <% end -%>
+                  <td class="res-stats-num"><%= f.day(last_seen[row.event_type]) %></td>
+                </tr>
+              <% end -%>
+            </tbody>
+          </table>
+        </div>
+      <% end -%>
+    </section>
+
+    <% if defined -%>
+      <section class="res-stats-section res-stats-columns">
+        <div>
+          <h2 class="res-stats-heading">Defined but never published (<%= defined[:never_published].size %>)</h2>
+          <p class="res-stats-muted">Event classes in your code with no stored event at all. Candidates for removal, or a missing publish.</p>
+          <ul class="res-stats-list">
+            <% defined[:never_published].each do |type| -%>
+              <li><%= type %></li>
+            <% end -%>
+          </ul>
+        </div>
+        <div>
+          <h2 class="res-stats-heading">Stored but no longer defined (<%= defined[:without_class].size %>)</h2>
+          <p class="res-stats-muted">Stored event types without a class. Reading or replaying them fails unless you upcast or keep the class.</p>
+          <ul class="res-stats-list">
+            <% defined[:without_class].each do |total_row| -%>
+              <li><a class="res-stats-link" href="<%= urls.app_url_for("event_stats", total_row.event_type) %>"><%= total_row.event_type %></a> <span class="res-stats-muted"><%= f.number(total_row.count) %> events, last <%= f.day(total_row.last_seen) %></span></li>
+            <% end -%>
+          </ul>
+        </div>
+      </section>
+    <% end -%>
+  <% end -%>
+</div>
