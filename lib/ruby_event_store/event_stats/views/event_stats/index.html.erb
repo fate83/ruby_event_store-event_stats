@@ -24,6 +24,9 @@
 bin/rails event_stats:refresh    # nightly or hourly, recomputes the last 2 days</pre>
     </section>
   <% else -%>
+    <% if shortened -%>
+      <p class="res-stats-notice">The rollup starts on <%= f.day(coverage.first) %>, so this period covers only <%= f.number(days_in_period) %> days<% unless compare %> and has nothing to compare with<% end %>. Run <code>bin/rails event_stats:backfill</code> if older events exist.</p>
+    <% end -%>
     <% if lagging -%>
       <p class="res-stats-notice">The rollup ends on <%= f.day(coverage.last) %>, before the last complete day (<%= f.day(last_day) %>). Recent numbers may be missing: is the refresh job running?</p>
     <% end -%>

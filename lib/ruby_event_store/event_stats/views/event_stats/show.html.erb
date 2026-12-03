@@ -13,7 +13,11 @@
       <div class="res-stats-tile">
         <div class="res-stats-label">Last 30 days</div>
         <div class="res-stats-value"><%= f.number(recent_count) %></div>
-        <div class="res-stats-muted"><span class="res-stats-change res-stats-<%= f.change_direction(recent_count, recent_previous_count) %>"><%= f.change(recent_count, recent_previous_count) %></span> vs the 30 days before</div>
+        <% if recent_previous_count -%>
+          <div class="res-stats-muted"><span class="res-stats-change res-stats-<%= f.change_direction(recent_count, recent_previous_count) %>"><%= f.change(recent_count, recent_previous_count) %></span> vs the 30 days before</div>
+        <% else -%>
+          <div class="res-stats-muted">No comparison: the rollup starts on <%= f.day(coverage.first) %></div>
+        <% end -%>
       </div>
       <div class="res-stats-tile">
         <div class="res-stats-label">First seen</div>
@@ -26,24 +30,36 @@
     </section>
 
     <section class="res-stats-section">
-      <h2 class="res-stats-heading">Events per month</h2>
-      <p class="res-stats-muted">Lighter bars are partial months. Changes compare complete months only.</p>
-      <%= raw(chart) %>
+      <h2 class="res-stats-heading">Events per <%= chart[:granularity] %></h2>
+      <% if chart[:months] -%>
+        <p class="res-stats-muted">Lighter bars are partial months. Changes compare complete months only.</p>
+      <% end -%>
+      <%= raw(chart[:svg]) %>
       <details class="res-stats-details" open>
         <summary>Show as table</summary>
         <table class="res-stats-table res-stats-compact">
-          <thead><tr><th>Month</th><th class="res-stats-num">Events</th><th class="res-stats-num">vs previous month</th></tr></thead>
-          <tbody>
-            <% months.each_with_index.reverse_each do |month, index| -%>
-              <% before = index.zero? ? nil : months[index - 1] -%>
-              <% previous = (before.count if before && !before.partial && !month.partial) -%>
-              <tr>
-                <td><%= month.name %></td>
-                <td class="res-stats-num"><%= f.number(month.count) %></td>
-                <td class="res-stats-num"><span class="res-stats-change res-stats-<%= f.change_direction(month.count, previous) %>"><%= f.change(month.count, previous) %></span></td>
-              </tr>
-            <% end -%>
-          </tbody>
+          <% if chart[:months] -%>
+            <% months = chart[:months] -%>
+            <thead><tr><th>Month</th><th class="res-stats-num">Events</th><th class="res-stats-num">vs previous month</th></tr></thead>
+            <tbody>
+              <% months.each_with_index.reverse_each do |month, index| -%>
+                <% before = index.zero? ? nil : months[index - 1] -%>
+                <% previous = (before.count if before && !before.partial && !month.partial) -%>
+                <tr>
+                  <td><%= month.name %></td>
+                  <td class="res-stats-num"><%= f.number(month.count) %></td>
+                  <td class="res-stats-num"><span class="res-stats-change res-stats-<%= f.change_direction(month.count, previous) %>"><%= f.change(month.count, previous) %></span></td>
+                </tr>
+              <% end -%>
+            </tbody>
+          <% else -%>
+            <thead><tr><th>Day</th><th class="res-stats-num">Events</th></tr></thead>
+            <tbody>
+              <% chart[:table].reverse_each do |name, count| -%>
+                <tr><td><%= name %></td><td class="res-stats-num"><%= f.number(count) %></td></tr>
+              <% end -%>
+            </tbody>
+          <% end -%>
         </table>
       </details>
     </section>

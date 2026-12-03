@@ -91,8 +91,11 @@ callable that returns the type strings.
 - Periods end at the **last complete day** (yesterday, UTC). Today is still in progress, so it isn't counted.
 - "vs previous N days" compares with the N days right before the period. *new* means nothing in the previous
   period; *gone* means nothing in this one.
-- On monthly charts, lighter bars are **partial months**: the current month, or a month the rollup only partly
-  covers. They are never used for month-over-month changes.
+- A period never starts before the rollup does: days without data are unknown, not zero. If the previous period
+  isn't fully covered by the rollup, the page shows no comparison rather than calling everything *new*.
+- Histories up to 92 days are shown per day, longer ones per month.
+- Lighter bars are **partial**: today, the current month, or a month the rollup only partly covers. Partial months are
+  never used for month-over-month changes.
 - If the rollup ends before yesterday, the page warns that the refresh job may not be running.
 
 ## Configuration
@@ -132,6 +135,11 @@ query.counts_by_type(from: Date.today - 30, to: Date.today)        # current vs 
 query.totals_by_type                                                # all-time count, first and last seen
 query.daily_counts(from: Date.today - 30, to: Date.today, event_type: "Ordering::OrderPlaced")
 ```
+
+## Demo app
+
+`demo/` contains a small Rails app with a task that generates about 300,000 realistic events over two weeks. See
+[demo/README.md](demo/README.md).
 
 ## Development
 

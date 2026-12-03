@@ -14,6 +14,7 @@
 .res-stats-periods a[aria-current="page"] { background: #b91c1c; color: #fff; }
 .res-stats-notice { margin-top: 1.5rem; padding: 1rem; border: 1px solid #fcd34d; background: #fffbeb; border-radius: .375rem; font-size: .875rem; }
 .res-stats-notice h2 { font-size: 1rem; font-weight: 700; margin: 0 0 .5rem; }
+.res-stats-notice code { font-family: ui-monospace, Menlo, monospace; }
 .res-stats-notice pre { margin: .75rem 0 0; font-family: ui-monospace, Menlo, monospace; white-space: pre-wrap; }
 .res-stats-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr)); gap: 1rem; margin-top: 1.5rem; }
 .res-stats-tile { border: 1px solid var(--res-stats-line); border-radius: .375rem; padding: 1rem; }

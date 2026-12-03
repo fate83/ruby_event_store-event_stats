@@ -65,12 +65,12 @@ module RubyEventStore
 
         days = PERIODS.fetch(period)
         to = last_complete_day + 1
-        from = days ? to - days : coverage.first
+        # Never start before the rollup does: days without data are unknown, not zero.
+        from = [days ? to - days : coverage.first, coverage.first].max
         from = [from, to - 1].min
-        compare = !days.nil?
+        # Compare only when the whole previous period is covered by the rollup.
+        compare = !days.nil? && from - (to - from) >= coverage.first
         rows = @query.counts_by_type(from: from, to: to, compare: compare)
-        total = rows.sum(&:count)
-        previous_total = compare ? rows.sum(&:previous_count) : nil
         totals = @query.totals_by_type
 
         base.merge(
@@ -78,9 +78,10 @@ module RubyEventStore
           from: from,
           to_inclusive: to - 1,
           compare: compare,
+          shortened: !days.nil? && (to - from) < days,
           rows: rows.reject { |row| row.count.zero? && row.previous_count.to_i.zero? },
-          total: total,
-          previous_total: previous_total,
+          total: rows.sum(&:count),
+          previous_total: compare ? rows.sum(&:previous_count) : nil,
           days_in_period: (to - from).to_i,
           last_seen: totals.to_h { |t| [t.event_type, t.last_seen] },
           lagging: coverage.last < last_complete_day,
@@ -90,42 +91,44 @@ module RubyEventStore
       end
 
       def show_locals(event_type)
-        to = last_complete_day + 1
         total = @query.totals_by_type.find { |t| t.event_type == event_type }
         base = { event_type: event_type, total: total, f: Format, last_day: last_complete_day }
         return base unless total
 
-        # Start at the type's first month, but not before the rollup begins:
-        # a month the rollup only partly covers is marked partial.
-        from = [Date.new(total.first_seen.year, total.first_seen.month, 1), @query.coverage.first].max
-        to = [to, total.last_seen + 1].max
+        coverage = @query.coverage
+        to = [last_complete_day + 1, total.last_seen + 1].max
+        from = [total.first_seen, coverage.first].max
+        # Monthly charts start at the first month; a month the rollup only
+        # partly covers is marked partial.
+        from = [Date.new(from.year, from.month, 1), coverage.first].max if (to - from) > DAILY_BARS_UP_TO
         daily = @query.daily_counts(from: from, to: to, event_type: event_type)
-        recent = @query.counts_by_type(from: last_complete_day - 29, to: last_complete_day + 1).find { |r| r.event_type == event_type }
-        months = monthly(daily, from, to)
+
+        recent_from = last_complete_day - 29
+        recent_compare = recent_from - 30 >= coverage.first
+        recent = @query.counts_by_type(from: recent_from, to: last_complete_day + 1, compare: recent_compare).find { |r| r.event_type == event_type }
 
         base.merge(
+          coverage: coverage,
           recent_count: recent ? recent.count : 0,
-          recent_previous_count: recent ? recent.previous_count : 0,
-          months: months,
-          chart: BarChart.new(
-            months.map { |month| month_bar(month) },
-            title: "#{event_type} per month",
-          ).to_svg,
+          recent_previous_count: (recent ? recent.previous_count : 0 if recent_compare),
+          chart: timeline(daily, from, to, event_type),
         )
       end
 
       def timeline(daily, from, to, title)
         if (to - from) <= DAILY_BARS_UP_TO
+          # Today is still in progress: drawn lighter, like partial months.
+          name = ->(day) { day > last_complete_day ? "#{Format.day(day)} (partial)" : Format.day(day) }
           bars =
             (from...to).map do |day|
               count = daily.fetch(day, 0)
-              BarChart::Bar.new(label: day.strftime("%b %-d"), value: count, tooltip: "#{Format.day(day)}: #{Format.number(count)} events")
+              BarChart::Bar.new(label: day.strftime("%b %-d"), value: count, tooltip: "#{name.(day)}: #{Format.number(count)} events", partial: day > last_complete_day)
             end
-          { granularity: "day", svg: BarChart.new(bars, title: "#{title} per day").to_svg, table: (from...to).map { |day| [Format.day(day), daily.fetch(day, 0)] } }
+          { granularity: "day", svg: BarChart.new(bars, title: "#{title} per day").to_svg, table: (from...to).map { |day| [name.(day), daily.fetch(day, 0)] } }
         else
           months = monthly(daily, from, to)
           svg = BarChart.new(months.map { |month| month_bar(month) }, title: "#{title} per month").to_svg
-          { granularity: "month", svg: svg, table: months.map { |month| [month.name, month.count] } }
+          { granularity: "month", svg: svg, table: months.map { |month| [month.name, month.count] }, months: months }
         end
       end
 

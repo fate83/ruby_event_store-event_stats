@@ -7,3 +7,6 @@
 - `event_stats:backfill` and `event_stats:refresh` rake tasks
 - RES browser extension: overview with period filter, trends and shares; a page per event type with monthly history;
   defined-but-never-published and stored-but-undefined event types
+- Periods are clipped to the rollup's coverage; comparisons only when the previous period is covered
+- Daily bars for histories up to 92 days; today and partial months drawn lighter
+- Demo Rails app with a `demo:seed` task (about 300,000 simulated events over 14 days)

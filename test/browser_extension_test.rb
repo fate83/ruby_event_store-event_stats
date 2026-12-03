@@ -16,9 +16,22 @@ class BrowserExtensionTest < Minitest::Test
     @defined = %w[OrderPlaced OrderPaid NeverPublished]
   end
 
+  # Rack returns bodies as binary strings; decode them so assertions on
+  # non-ASCII text ("±0%", "−90%") really compare instead of never matching.
+  class Utf8Client
+    Response = Data.define(:status, :body)
+
+    def initialize(app) = @mock = Rack::MockRequest.new(app)
+
+    def get(path)
+      response = @mock.get(path)
+      Response.new(status: response.status, body: response.body.dup.force_encoding(Encoding::UTF_8))
+    end
+  end
+
   def web(defined: nil)
     extension = RubyEventStore::EventStats::BrowserExtension.new(defined_event_types: defined, clock: clock)
-    Rack::MockRequest.new(RubyEventStore::Browser::App.for(event_store_locator: -> { @event_store }, extensions: [extension]))
+    Utf8Client.new(RubyEventStore::Browser::App.for(event_store_locator: -> { @event_store }, extensions: [extension]))
   end
 
   def rollup!
@@ -84,45 +97,96 @@ class BrowserExtensionTest < Minitest::Test
     assert_includes(body, "2 of 3 defined types")
   end
 
-  def test_event_type_page_shows_monthly_history
+  def test_event_type_page_shows_monthly_history_for_long_histories
+    insert_events("OrderPlaced", Time.utc(2025, 10, 20, 10), 3)
     seed
 
     body = web.get("/event_stats/OrderPlaced").body
 
     assert_includes(body, "Events per month")
-    assert_includes(body, "Dec 2025")
-    assert_includes(body, "Mar 2026")
+    assert_includes(body, "Oct 2025")
+    assert_includes(body, "Mar 2026 (partial)")
     assert_includes(body, "Jan 2026") # empty months are shown, not skipped
-    assert_includes(body, "2025-12-20") # first seen
+    assert_includes(body, "2025-10-20") # first seen
     assert_includes(body, "2026-03-10") # last seen
   end
 
+  def test_event_type_page_shows_daily_bars_for_short_histories
+    insert_events("OrderPlaced", Time.utc(2026, 3, 1, 10), 3)
+    insert_events("OrderPlaced", Time.utc(2026, 3, 10, 10), 7)
+    rollup!
+
+    body = web.get("/event_stats/OrderPlaced").body
+
+    assert_includes(body, "Events per day")
+    assert_includes(body, "<td>2026-03-10</td>")
+    refute_includes(body, "2026-03-14 (partial)")
+    assert_includes(body, "No comparison: the rollup starts on 2026-03-01")
+  end
+
   def test_marks_partial_months_and_does_not_compare_them
-    insert_events("OrderPlaced", Time.utc(2026, 1, 20, 10), 5) # rollup starts mid January
+    insert_events("OrderPlaced", Time.utc(2025, 10, 20, 10), 5) # rollup starts mid October
+    insert_events("OrderPlaced", Time.utc(2025, 11, 10, 10), 10)
+    insert_events("OrderPlaced", Time.utc(2026, 1, 10, 10), 10)
     insert_events("OrderPlaced", Time.utc(2026, 2, 10, 10), 10)
     insert_events("OrderPlaced", Time.utc(2026, 3, 1, 10), 1) # March is still running
     rollup!
 
     body = web.get("/event_stats/OrderPlaced").body
 
-    assert_includes(body, "Jan 2026 (partial)")
+    assert_includes(body, "Oct 2025 (partial)")
     assert_includes(body, "Mar 2026 (partial)")
     refute_includes(body, "Feb 2026 (partial)")
-    refute_includes(body, "+100%") # Feb vs partial Jan
-    refute_includes(body, "−90%") # partial Mar vs Feb
+    assert_equal("–", month_change(body, "Nov 2025")) # not compared with partial Oct
+    assert_equal("–", month_change(body, "Mar 2026 (partial)")) # partial, not compared with Feb
+    assert_equal("±0%", month_change(body, "Feb 2026")) # both complete
     assert_includes(body, "res-stats-partial")
   end
 
   def test_first_month_of_a_type_introduced_mid_month_is_complete
-    insert_events("OrderPlaced", Time.utc(2026, 1, 1, 10), 1)
-    insert_events("OrderPaid", Time.utc(2026, 1, 20, 10), 5)
-    insert_events("OrderPaid", Time.utc(2026, 2, 10, 10), 10)
+    insert_events("OrderPlaced", Time.utc(2025, 10, 1, 10), 1)
+    insert_events("OrderPaid", Time.utc(2025, 10, 20, 10), 5)
+    insert_events("OrderPaid", Time.utc(2025, 11, 10, 10), 10)
     rollup!
 
     body = web.get("/event_stats/OrderPaid").body
 
-    refute_includes(body, "Jan 2026 (partial)")
-    assert_includes(body, "+100%")
+    refute_includes(body, "Oct 2025 (partial)")
+    assert_equal("+100%", month_change(body, "Nov 2025"))
+  end
+
+  def test_periods_never_start_before_the_rollup_and_skip_uncovered_comparisons
+    insert_events("OrderPlaced", Time.utc(2026, 3, 1, 10), 4)
+    rollup!
+
+    body = web.get("/event_stats?period=30").body
+
+    assert_includes(body, "Complete UTC days 2026-03-01 to 2026-03-14")
+    assert_includes(body, "covers only 14 days and has nothing to compare with")
+    refute_includes(body, "vs previous")
+    refute_includes(body, ">new<")
+  end
+
+  def test_compares_when_the_previous_period_is_covered
+    insert_events("OrderPlaced", Time.utc(2026, 1, 1, 10), 1)
+    insert_events("OrderPlaced", Time.utc(2026, 3, 1, 10), 4)
+    rollup!
+
+    body = web.get("/event_stats?period=30").body
+
+    refute_includes(body, "covers only")
+    assert_includes(body, "vs previous 30 days")
+  end
+
+  def test_marks_today_as_partial_on_daily_charts
+    insert_events("OrderPlaced", Time.utc(2026, 3, 10, 10), 1)
+    insert_events("OrderPlaced", NOW, 2)
+    rollup!
+
+    body = web.get("/event_stats/OrderPlaced").body
+
+    assert_includes(body, "<td>2026-03-15 (partial)</td>")
+    assert_includes(body, "res-stats-partial")
   end
 
   def test_event_type_page_for_unknown_type
@@ -139,7 +203,7 @@ class BrowserExtensionTest < Minitest::Test
     rollup!
 
     assert_includes(web.get("/event_stats").body, "/event_stats/Ordering%3A%3AOrderPlaced")
-    assert_includes(web.get("/event_stats/Ordering%3A%3AOrderPlaced").body, "Events per month")
+    assert_includes(web.get("/event_stats/Ordering%3A%3AOrderPlaced").body, "Events per day")
   end
 
   def test_escapes_event_types
@@ -172,5 +236,12 @@ class BrowserExtensionTest < Minitest::Test
     assert_equal(200, web.get("/extension_assets/0/ruby_event_store_event_stats.css").status)
     assert_includes(event_page, "Usage statistics")
     assert_includes(event_page, "/event_stats/BrowserExtensionTest%3A%3AOrderPlaced")
+  end
+
+  private
+
+  # The "vs previous month" cell of a row in the monthly table.
+  def month_change(body, month)
+    body[%r{<td>#{Regexp.escape(month)}</td>\s*<td[^>]*>[^<]*</td>\s*<td[^>]*><span[^>]*>([^<]*)</span>}, 1]
   end
 end
