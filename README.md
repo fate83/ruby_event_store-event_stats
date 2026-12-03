@@ -14,7 +14,7 @@ and never touches `event_store_events_in_streams`.
 
 ## Requirements
 
-- Ruby >= 3.2, ActiveRecord 7.2 to 8.x
+- Ruby >= 3.3, ActiveRecord 7.2 to 8.x
 - `ruby_event_store` and `ruby_event_store-browser` >= 3.1 (the browser extension API is marked experimental
   upstream, so pin your RES version and check this gem after RES upgrades)
 - The ActiveRecord event repository (PostgreSQL, MySQL or SQLite)
@@ -173,6 +173,6 @@ DATABASE_URL=mysql2://root:root@127.0.0.1/event_stats_test bundle exec rake test
 `RAILS_VERSION` and `RES_VERSION` pin the ActiveRecord and RES versions, e.g. `RAILS_VERSION="~> 7.2.0"
 RES_VERSION="~> 3.1.0"` for the lowest supported versions.
 
-CI (`.github/workflows/test.yml`) runs the tests on Ruby 3.2 to 4.0 with SQLite, PostgreSQL 17 and MySQL 8.4,
+CI (`.github/workflows/test.yml`) runs the tests on Ruby 3.3 to 4.0 with SQLite, PostgreSQL 17 and MySQL 8.4,
 on the latest versions and on the lowest supported ones (Rails 7.2, RES 3.1). It also checks that the gem builds
 without warnings.

@@ -25,7 +25,8 @@ Gem::Specification.new do |spec|
     "rubygems_mfa_required" => "true",
   }
 
-  spec.required_ruby_version = ">= 3.2"
+  # RES 3.1+ itself requires Ruby 3.3.
+  spec.required_ruby_version = ">= 3.3"
 
   # Rails 7.2 is the oldest Rails version still maintained. CI tests the
   # lowest and highest supported versions.
