@@ -32,6 +32,16 @@ bin/rails db:migrate
 bin/rails event_stats:backfill                    # once: rolls up all history in chunks of 7 days
 ```
 
+On a large store you may only need recent history. `BACKFILL_PERIOD` limits how far back the backfill goes:
+
+```sh
+bin/rails event_stats:backfill BACKFILL_PERIOD=6m   # also 30d, 4w, 2y; default: all
+```
+
+Months and years are calendar months and years, counted back from today (UTC). Rollup rows before that date are
+left as they are, and the statistics page starts its periods where the rollup starts. You can run a longer backfill
+later.
+
 Optional: `--covering-index` also adds an index on `event_store_events (created_at, event_type)`. It lets
 PostgreSQL count from the index alone (an index-only scan) instead of reading table rows. The migration
 creates it `CONCURRENTLY` on PostgreSQL. On a large table, still run it at a quiet time.
@@ -118,7 +128,7 @@ RubyEventStore::EventStats::BrowserExtension.new(query: RubyEventStore::EventSta
 
 | Task | Environment |
 |---|---|
-| `event_stats:backfill` | `CHUNK_DAYS` (default 7), `STATEMENT_TIMEOUT` (ms) |
+| `event_stats:backfill` | `BACKFILL_PERIOD` (`all` (default), `30d`, `4w`, `6m`, `2y`), `CHUNK_DAYS` (default 7), `STATEMENT_TIMEOUT` (ms) |
 | `event_stats:refresh` | `DAYS` (default 2), `STATEMENT_TIMEOUT` (ms) |
 
 ### Ruby API
@@ -126,6 +136,7 @@ RubyEventStore::EventStats::BrowserExtension.new(query: RubyEventStore::EventSta
 ```ruby
 rollup = RubyEventStore::EventStats::Rollup.new
 rollup.backfill(chunk_days: 7) { |from, to| puts "#{from}...#{to}" }
+rollup.backfill(since: RubyEventStore::EventStats::BackfillPeriod.parse("6m").since(Date.today)) # or any Date
 rollup.refresh(days: 2)
 rollup.call(from: Date.new(2026, 1, 1), to: Date.new(2026, 2, 1)) # recompute any range [from, to)
 

@@ -46,11 +46,19 @@ module RubyEventStore
       end
 
       # Recomputes everything from the first event up to today, in chunks.
-      def backfill(chunk_days: DEFAULT_CHUNK_DAYS, &progress)
+      #
+      # since: a Date to start at instead of the first event, to backfill only
+      # recent history (see BackfillPeriod). Rollup rows before it are left
+      # untouched; the statistics page starts its periods where the rollup does.
+      def backfill(chunk_days: DEFAULT_CHUNK_DAYS, since: nil, &progress)
         first_day = first_event_day
         return 0 unless first_day
 
-        call(from: first_day, to: @clock.call.to_date + 1, chunk_days: chunk_days, &progress)
+        today = @clock.call.to_date
+        from = since ? [first_day, since].max : first_day
+        return 0 if from > today
+
+        call(from: from, to: today + 1, chunk_days: chunk_days, &progress)
       end
 
       def first_event_day

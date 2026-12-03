@@ -9,4 +9,5 @@
   defined-but-never-published and stored-but-undefined event types
 - Periods are clipped to the rollup's coverage; comparisons only when the previous period is covered
 - Daily bars for histories up to 92 days; today and partial months drawn lighter
+- `BACKFILL_PERIOD` (`all`, `30d`, `4w`, `6m`, `2y`) for `event_stats:backfill`, and `Rollup#backfill(since:)`
 - Demo Rails app with a `demo:seed` task (about 300,000 simulated events over 14 days)

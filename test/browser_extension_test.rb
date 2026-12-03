@@ -163,6 +163,8 @@ class BrowserExtensionTest < Minitest::Test
 
     assert_includes(body, "Complete UTC days 2026-03-01 to 2026-03-14")
     assert_includes(body, "covers only 14 days and has nothing to compare with")
+    assert_includes(body, "<code>bin/rails event_stats:backfill BACKFILL_PERIOD=60d</code>")
+    assert_includes(web.get("/event_stats?period=365").body, "BACKFILL_PERIOD=730d")
     refute_includes(body, "vs previous")
     refute_includes(body, ">new<")
   end

@@ -88,6 +88,35 @@ class RollupTest < Minitest::Test
     assert_equal([[Date.new(2026, 2, 20), "OrderPlaced", 1], [Date.new(2026, 3, 15), "OrderPlaced", 2]], stats_rows)
   end
 
+  def test_backfill_since_a_date_skips_older_days_and_keeps_their_rows
+    insert_events("OrderPlaced", Time.utc(2026, 1, 10, 10), 1)
+    insert_events("OrderPlaced", Time.utc(2026, 3, 10, 10), 2)
+    @rollup.call(from: Date.new(2026, 1, 10), to: Date.new(2026, 1, 11))
+    insert_events("OrderPlaced", Time.utc(2026, 1, 10, 11), 5) # not picked up: before `since`
+    chunks = []
+
+    @rollup.backfill(since: Date.new(2026, 3, 1), chunk_days: 30) { |from, to| chunks << [from, to] }
+
+    assert_equal([[Date.new(2026, 3, 1), Date.new(2026, 3, 16)]], chunks)
+    assert_equal([[Date.new(2026, 1, 10), "OrderPlaced", 1], [Date.new(2026, 3, 10), "OrderPlaced", 2]], stats_rows)
+  end
+
+  def test_backfill_since_before_the_first_event_starts_at_the_first_event
+    insert_events("OrderPlaced", Time.utc(2026, 3, 10, 10), 1)
+    chunks = []
+
+    @rollup.backfill(since: Date.new(2020, 1, 1), chunk_days: 30) { |from, to| chunks << [from, to] }
+
+    assert_equal([[Date.new(2026, 3, 10), Date.new(2026, 3, 16)]], chunks)
+  end
+
+  def test_backfill_since_a_future_date_does_nothing
+    insert_events("OrderPlaced", Time.utc(2026, 3, 10, 10), 1)
+
+    assert_equal(0, @rollup.backfill(since: Date.new(2026, 4, 1)))
+    assert_empty(stats_rows)
+  end
+
   def test_backfill_of_an_empty_store_does_nothing
     assert_equal(0, @rollup.backfill)
     assert_empty(stats_rows)

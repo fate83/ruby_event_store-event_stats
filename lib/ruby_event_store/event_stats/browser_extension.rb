@@ -79,6 +79,8 @@ module RubyEventStore
           to_inclusive: to - 1,
           compare: compare,
           shortened: !days.nil? && (to - from) < days,
+          # Enough history for this period and the one before it, for comparisons.
+          backfill_period: ("#{days * 2}d" if days),
           rows: rows.reject { |row| row.count.zero? && row.previous_count.to_i.zero? },
           total: rows.sum(&:count),
           previous_total: compare ? rows.sum(&:previous_count) : nil,
